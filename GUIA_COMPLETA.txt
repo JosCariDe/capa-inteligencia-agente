@@ -1,0 +1,460 @@
+# ============================================================
+# GUÍA COMPLETA: WEBHOOK DIALOGFLOW + AZURE AI
+# ============================================================
+#
+# Este documento te guía paso a paso para:
+# 1. Probar el webhook en local
+# 2. Exponer con ngrok para pruebas
+# 3. Desplegar en Azure App Service
+# 4. Configurar en Dialogflow
+#
+# ============================================================
+
+
+########################################################
+# PARTE 1: PROBAR EN LOCAL
+########################################################
+
+PASO 1.1: Preparar el entorno
+-----------------------------
+
+# Crear carpeta y entorno virtual
+mkdir webhook-dialogflow
+cd webhook-dialogflow
+python -m venv venv
+
+# Activar entorno virtual
+# Windows:
+venv\Scripts\activate
+# Mac/Linux:
+source venv/bin/activate
+
+# Instalar dependencias
+pip install -r requirements.txt
+
+
+PASO 1.2: Configurar variables de entorno
+-----------------------------------------
+
+# Crear archivo .env con tus credenciales
+# (usa los mismos valores que ya tienes funcionando)
+
+AZURE_ENDPOINT=https://tu-proyecto.services.ai.azure.com/api/projects/tu-proyecto-id
+AGENT_ID=asst_xxxxxxxxxxxxxxxx
+
+
+PASO 1.3: Autenticarse en Azure
+-------------------------------
+
+# Asegúrate de estar autenticado
+az login
+
+# Verificar cuenta activa
+az account show
+
+
+PASO 1.4: Ejecutar el servidor
+------------------------------
+
+python app.py
+
+# Deberías ver:
+# ============================================================
+# 🚀 WEBHOOK DIALOGFLOW + AZURE AI
+# ============================================================
+# 📍 Endpoint Azure: https://...
+# 🤖 Agent ID: asst_...
+# 🔐 Azure conectado: True
+# 🌐 Servidor: http://localhost:5000
+# ============================================================
+
+
+PASO 1.5: Probar localmente
+---------------------------
+
+# En otra terminal, prueba el endpoint:
+
+curl -X POST http://localhost:5000/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message": "Hola, cuánto cuesta el semestre?"}'
+
+# También puedes probar simulando un request de Dialogflow:
+
+curl -X POST http://localhost:5000/webhook \
+  -H "Content-Type: application/json" \
+  -d '{
+    "session": "projects/test/agent/sessions/123",
+    "queryResult": {
+      "queryText": "cuánto cuesta el semestre",
+      "intent": {"displayName": "consultar_costos"},
+      "parameters": {}
+    }
+  }'
+
+
+
+########################################################
+# PARTE 2: EXPONER CON NGROK (Para pruebas rápidas)
+########################################################
+
+PASO 2.1: Instalar ngrok
+------------------------
+
+# Opción A: Descargar de https://ngrok.com/download
+
+# Opción B: Con npm
+npm install -g ngrok
+
+# Opción C: Con chocolatey (Windows)
+choco install ngrok
+
+
+PASO 2.2: Ejecutar ngrok
+------------------------
+
+# Con tu servidor Flask corriendo en puerto 5000:
+ngrok http 5000
+
+# Verás algo como:
+# Forwarding  https://abc123.ngrok.io -> http://localhost:5000
+
+# Copia la URL HTTPS (importante: debe ser HTTPS)
+# Ejemplo: https://abc123.ngrok.io
+
+
+PASO 2.3: Configurar en Dialogflow
+----------------------------------
+
+1. Ve a Dialogflow: https://dialogflow.cloud.google.com/
+
+2. Selecciona tu agente
+
+3. En el menú lateral, click en "Fulfillment"
+
+4. Activa "Webhook"
+
+5. En "URL", pega:
+   https://abc123.ngrok.io/webhook
+   (tu URL de ngrok + /webhook)
+
+6. Click "Save"
+
+
+PASO 2.4: Habilitar webhook en intents
+--------------------------------------
+
+1. Ve a "Intents"
+
+2. Click en cada intent donde quieras usar el agente de Azure
+
+3. Al final del intent, activa:
+   "Enable webhook call for this intent"
+
+4. Click "Save"
+
+5. Repite para cada intent
+
+
+PASO 2.5: Probar en Dialogflow
+------------------------------
+
+1. En el panel derecho "Try it now"
+
+2. Escribe un mensaje
+
+3. Observa:
+   - La respuesta viene de tu agente de Azure
+   - En tu terminal Flask ves los logs
+
+NOTA: ngrok es temporal. Cada vez que lo reinicies,
+la URL cambia y debes actualizar en Dialogflow.
+
+
+
+########################################################
+# PARTE 3: DESPLEGAR EN AZURE APP SERVICE
+########################################################
+
+PASO 3.1: Crear archivos para Azure
+-----------------------------------
+
+Necesitas estos archivos en tu carpeta:
+
+webhook-dialogflow/
+├── app.py              (el código del webhook)
+├── requirements.txt    (dependencias)
+├── .env               (variables de entorno - NO subir a git)
+├── startup.txt        (comando de inicio)
+└── .gitignore         (ignorar .env)
+
+
+PASO 3.2: Crear startup.txt
+---------------------------
+
+# Crear archivo startup.txt con:
+
+gunicorn --bind=0.0.0.0:8000 app:app
+
+
+PASO 3.3: Crear el App Service desde Azure CLI
+----------------------------------------------
+
+# Variables (ajusta estos valores)
+RESOURCE_GROUP="rg-chatbot-unimagdalena"
+LOCATION="eastus"
+APP_NAME="webhook-dialogflow-unimagdalena"  # debe ser único
+PLAN_NAME="plan-chatbot"
+
+# Crear grupo de recursos (si no existe)
+az group create --name $RESOURCE_GROUP --location $LOCATION
+
+# Crear App Service Plan (B1 es el mínimo para HTTPS)
+az appservice plan create \
+  --name $PLAN_NAME \
+  --resource-group $RESOURCE_GROUP \
+  --sku B1 \
+  --is-linux
+
+# Crear Web App
+az webapp create \
+  --resource-group $RESOURCE_GROUP \
+  --plan $PLAN_NAME \
+  --name $APP_NAME \
+  --runtime "PYTHON:3.11"
+
+# Configurar comando de inicio
+az webapp config set \
+  --resource-group $RESOURCE_GROUP \
+  --name $APP_NAME \
+  --startup-file "gunicorn --bind=0.0.0.0:8000 app:app"
+
+
+PASO 3.4: Configurar variables de entorno en Azure
+--------------------------------------------------
+
+az webapp config appsettings set \
+  --resource-group $RESOURCE_GROUP \
+  --name $APP_NAME \
+  --settings \
+    AZURE_ENDPOINT="https://tu-proyecto.services.ai.azure.com/api/projects/tu-proyecto-id" \
+    AGENT_ID="asst_xxxxxxxxxxxxxxxx"
+
+
+PASO 3.5: Habilitar Managed Identity
+------------------------------------
+
+# Esto permite que el App Service se autentique con Azure AI
+# sin necesidad de claves
+
+# Habilitar System-assigned Managed Identity
+az webapp identity assign \
+  --resource-group $RESOURCE_GROUP \
+  --name $APP_NAME
+
+# Anotar el "principalId" que devuelve
+# Ejemplo: "principalId": "abc123-def456-..."
+
+
+PASO 3.6: Dar permisos al Managed Identity
+------------------------------------------
+
+# El Managed Identity necesita acceso al recurso de Azure AI
+
+# Obtener el ID del recurso de Azure AI (desde el portal o CLI)
+# Ve a tu Azure AI Foundry > Settings > Properties > Resource ID
+
+AZURE_AI_RESOURCE_ID="/subscriptions/xxx/resourceGroups/xxx/providers/Microsoft.CognitiveServices/accounts/xxx"
+PRINCIPAL_ID="el-principal-id-del-paso-anterior"
+
+# Asignar rol "Cognitive Services User"
+az role assignment create \
+  --assignee $PRINCIPAL_ID \
+  --role "Cognitive Services User" \
+  --scope $AZURE_AI_RESOURCE_ID
+
+
+PASO 3.7: Desplegar el código
+-----------------------------
+
+# OPCIÓN A: Desplegar con ZIP
+
+# Crear ZIP con los archivos
+zip -r deploy.zip app.py requirements.txt
+
+# Desplegar
+az webapp deployment source config-zip \
+  --resource-group $RESOURCE_GROUP \
+  --name $APP_NAME \
+  --src deploy.zip
+
+
+# OPCIÓN B: Desplegar desde GitHub (recomendado)
+
+# 1. Sube tu código a un repo de GitHub
+# 2. En Azure Portal > tu App Service > Deployment Center
+# 3. Conecta con GitHub
+# 4. Selecciona tu repo y branch
+# 5. Azure despliega automáticamente en cada push
+
+
+PASO 3.8: Verificar despliegue
+------------------------------
+
+# Tu URL será:
+https://webhook-dialogflow-unimagdalena.azurewebsites.net
+
+# Verificar health
+curl https://webhook-dialogflow-unimagdalena.azurewebsites.net/health
+
+# Debería devolver:
+# {"status": "ok", "azure_connected": true, ...}
+
+
+PASO 3.9: Ver logs
+------------------
+
+# Ver logs en tiempo real
+az webapp log tail \
+  --resource-group $RESOURCE_GROUP \
+  --name $APP_NAME
+
+# O desde el portal:
+# App Service > Log stream
+
+
+
+########################################################
+# PARTE 4: CONFIGURAR DIALOGFLOW CON URL DE AZURE
+########################################################
+
+PASO 4.1: Actualizar URL en Dialogflow
+--------------------------------------
+
+1. Ve a Dialogflow: https://dialogflow.cloud.google.com/
+
+2. Fulfillment (menú lateral)
+
+3. En "URL", pon tu URL de Azure:
+   https://webhook-dialogflow-unimagdalena.azurewebsites.net/webhook
+
+4. Click "Save"
+
+
+PASO 4.2: Habilitar webhook en TODOS los intents
+------------------------------------------------
+
+Para que TODOS los mensajes vayan a tu agente de Azure:
+
+1. Ve a "Intents"
+
+2. Para CADA intent (incluyendo Default Welcome y Fallback):
+   - Click en el intent
+   - Scroll hasta abajo
+   - Activa "Enable webhook call for this intent"
+   - Click "Save"
+
+IMPORTANTE: Si no habilitas el webhook en un intent,
+Dialogflow usará la respuesta estática configurada en él.
+
+
+PASO 4.3: Probar end-to-end
+---------------------------
+
+1. En Dialogflow, escribe en "Try it now"
+
+2. Observa:
+   - La respuesta viene de tu agente de Azure
+   - En Azure Log Stream ves los requests
+
+3. Si falla, revisa:
+   - Los logs en Azure
+   - Que la URL sea correcta
+   - Que el Managed Identity tenga permisos
+
+
+
+########################################################
+# PARTE 5: COSTOS ESTIMADOS EN AZURE
+########################################################
+
+App Service Plan B1 (mínimo para HTTPS):
+- ~$13-15 USD/mes
+
+Azure AI (depende del uso):
+- Tokens de entrada/salida del modelo
+- Aproximadamente $0.002-0.01 por conversación
+
+TOTAL ESTIMADO: $15-25 USD/mes para uso básico
+
+
+
+########################################################
+# PARTE 6: SOLUCIÓN DE PROBLEMAS
+########################################################
+
+PROBLEMA: "Webhook call failed"
+-------------------------------
+- Verifica que la URL termine en /webhook
+- Revisa que el App Service esté corriendo
+- Mira los logs: az webapp log tail ...
+
+PROBLEMA: "Azure authentication failed"
+---------------------------------------
+- Verifica que Managed Identity esté habilitado
+- Verifica que tenga el rol asignado
+- Puede tardar unos minutos en propagarse
+
+PROBLEMA: "Timeout"
+-------------------
+- Dialogflow tiene límite de 5 segundos
+- Tu agente de Azure puede tardar más
+- Solución: Optimizar el agente o usar respuestas asíncronas
+
+PROBLEMA: "No response from agent"
+----------------------------------
+- Verifica AZURE_ENDPOINT y AGENT_ID
+- Prueba el endpoint /health
+- Revisa los logs del App Service
+
+
+
+########################################################
+# PARTE 7: ARQUITECTURA FINAL
+########################################################
+
+┌─────────────────┐
+│     Usuario     │
+│  (WhatsApp/Web) │
+└────────┬────────┘
+         │
+         ▼
+┌─────────────────┐
+│   Dialogflow    │
+│  (Detecta intent│
+│   y entidades)  │
+└────────┬────────┘
+         │ POST /webhook
+         ▼
+┌─────────────────┐
+│  Azure App      │
+│  Service        │
+│  (Tu webhook)   │
+└────────┬────────┘
+         │
+         ▼
+┌─────────────────┐
+│  Azure AI       │
+│  Agent          │
+│  (Responde)     │
+└─────────────────┘
+
+
+FLUJO:
+1. Usuario escribe en WhatsApp/Web
+2. Dialogflow detecta intent
+3. Dialogflow envía POST a tu webhook
+4. Tu webhook envía al agente de Azure
+5. Azure responde
+6. Tu webhook devuelve a Dialogflow
+7. Dialogflow envía al usuario
+

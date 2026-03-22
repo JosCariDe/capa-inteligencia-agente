@@ -1,0 +1,30 @@
+# Entorno virtual
+venv/
+.venv/
+ENV/
+
+# Variables de entorno (IMPORTANTE: no subir)
+.env
+*.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Logs
+*.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Azure
+.azure/

@@ -1,0 +1,19 @@
+# ============================================================
+# DEPENDENCIAS - Webhook Dialogflow + Azure AI
+# ============================================================
+
+# Flask
+flask==3.0.0
+flask-cors==4.0.0
+
+# Azure AI
+azure-ai-projects==1.0.0b4
+azure-identity==1.19.0
+azure-ai-agents==1.0.0
+
+# Utilidades
+python-dotenv==1.0.0
+gunicorn==21.2.0
+
+# Para Azure App Service
+azure-functions==1.18.0
