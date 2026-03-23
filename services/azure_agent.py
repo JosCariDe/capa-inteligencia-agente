@@ -11,7 +11,9 @@ NO conoce Dialogflow. Solo recibe texto y devuelve texto.
 
 from azure.ai.agents import AgentsClient
 from azure.ai.agents.models import ListSortOrder
-from azure.identity import AzureCliCredential
+import os
+from azure.identity import DefaultAzureCredential, ManagedIdentityCredential, AzureCliCredential
+
 from config import AZURE_ENDPOINT, AGENT_ID
 
 # ── Conexión ──────────────────────────────────────────────────────────────────
@@ -19,17 +21,30 @@ from config import AZURE_ENDPOINT, AGENT_ID
 _client: AgentsClient | None = None
 _agent = None
 
+def _get_credential():
+    """
+    Usa ManagedIdentity en producción (Azure App Service)
+    y AzureCli en local automáticamente.
+    """
+    if os.getenv("WEBSITE_INSTANCE_ID"):  # Variable que Azure App Service siempre tiene
+        print("☁️  Entorno Azure detectado → usando ManagedIdentityCredential")
+        return ManagedIdentityCredential()
+    else:
+        print("💻 Entorno local detectado → usando AzureCliCredential")
+        return AzureCliCredential()
+
 def init_client():
     """Inicializa el cliente Azure AI. Llamar una sola vez al arrancar."""
     global _client, _agent
     try:
+        credential = _get_credential() 
         print("🔧 Conectando a Azure AI...")
         print(f"   Endpoint : {AZURE_ENDPOINT}")
         print(f"   Agent ID : {AGENT_ID}")
 
         _client = AgentsClient(
             endpoint=AZURE_ENDPOINT,
-            credential=AzureCliCredential()
+            credential = credential
         )
         _agent = _client.get_agent(AGENT_ID)
         print(f"✅ Agente listo → {_agent.id} ({_agent.name})")

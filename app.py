@@ -28,11 +28,14 @@ CORS(app)
 app.register_blueprint(chat_bp)
 app.register_blueprint(admin_bp)
 
-# ── Arranque ──────────────────────────────────────────────────────────────────
+# ── Inicializar Azure AI ──────────────────────────────────────────────────────
+# Se llama aquí (a nivel de módulo) para que funcione tanto con
+# 'python app.py' (local) como con gunicorn en producción (Azure App Service)
+agent_svc.init_client()
+
+# ── Arranque local ────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
-    agent_svc.init_client()
-
     print("\n" + "=" * 55)
     print("  🧠 CAPA DE INTELIGENCIA  —  Azure AI Agent")
     print("=" * 55)
